@@ -1,0 +1,2029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CHRONO-ORBIT: 60 Seconds to Impact</title>
+  <style>
+    :root {
+      --void-bg: #030712;
+      --chrono-cyan: #00F0FF;
+      --solar-gold: #FFB800;
+      --singularity-violet: #8B5CF6;
+      --hazard-crimson: #EF4444;
+      --glass-panel: rgba(15, 23, 42, 0.75);
+      --glass-border: rgba(0, 240, 255, 0.3);
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--void-bg);
+      color: #E2E8F0;
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      touch-action: none;
+    }
+    #canvas-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Glassmorphism HUD Overlay */
+    .hud-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    }
+    .interactive {
+      pointer-events: auto;
+    }
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .panel {
+      background: var(--glass-panel);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 8px;
+      padding: 10px 16px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 240, 255, 0.1);
+    }
+    .panel-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #94A3B8;
+      margin-bottom: 2px;
+    }
+    .panel-value {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .timer-val {
+      color: var(--chrono-cyan);
+      text-shadow: 0 0 8px rgba(0, 240, 255, 0.5);
+    }
+    .timer-panic {
+      color: var(--hazard-crimson) !important;
+      text-shadow: 0 0 12px rgba(239, 68, 68, 0.8) !important;
+      animation: pulsePanic 0.4s infinite alternate;
+    }
+    @keyframes pulsePanic {
+      from { transform: scale(1); }
+      to { transform: scale(1.06); }
+    }
+    .hud-center-top {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .relay-status-bar {
+      display: flex;
+      gap: 8px;
+    }
+    .relay-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid #475569;
+      color: #94A3B8;
+      transition: all 0.2s;
+    }
+    .relay-badge.active {
+      border-color: var(--solar-gold);
+      background: rgba(255, 184, 0, 0.2);
+      color: var(--solar-gold);
+      box-shadow: 0 0 10px rgba(255, 184, 0, 0.4);
+    }
+    .gate-badge {
+      border-color: var(--singularity-violet);
+      color: #C4B5FD;
+    }
+    .gate-badge.unlocked {
+      border-color: #A855F7;
+      background: rgba(168, 85, 247, 0.25);
+      color: #F3E8FF;
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.6);
+    }
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+    .overdrive-container {
+      width: 180px;
+    }
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: rgba(30, 41, 59, 0.8);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--chrono-cyan), var(--solar-gold));
+      transition: width 0.1s linear;
+      box-shadow: 0 0 8px var(--chrono-cyan);
+    }
+    .ghost-pills {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .ghost-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #334155;
+      border: 1px solid #475569;
+    }
+    .ghost-dot.filled {
+      background: var(--chrono-cyan);
+      box-shadow: 0 0 6px var(--chrono-cyan);
+      border-color: #E0F2FE;
+    }
+    .controls-panel {
+      display: flex;
+      gap: 8px;
+    }
+    .btn {
+      background: var(--glass-panel);
+      border: 1px solid var(--glass-border);
+      color: #E2E8F0;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease-in-out;
+    }
+    .btn:active, .btn.active {
+      transform: scale(0.95);
+      background: rgba(0, 240, 255, 0.2);
+      border-color: var(--chrono-cyan);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+    }
+    .btn-dash {
+      border-color: var(--solar-gold);
+      color: var(--solar-gold);
+    }
+    .btn-dash:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    /* Modal overlays */
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(3, 7, 18, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .modal-content {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--chrono-cyan);
+      box-shadow: 0 0 30px rgba(0, 240, 255, 0.25);
+      border-radius: 12px;
+      max-width: 540px;
+      width: 100%;
+      padding: 28px;
+      text-align: center;
+    }
+    .modal-title {
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #FFF;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    .modal-subtitle {
+      font-size: 13px;
+      color: var(--chrono-cyan);
+      letter-spacing: 1px;
+      margin-bottom: 20px;
+    }
+    .modal-text {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #CBD5E1;
+      margin-bottom: 24px;
+      text-align: left;
+    }
+    .instructions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 24px;
+      text-align: left;
+      font-size: 12px;
+    }
+    .instruction-card {
+      background: rgba(30, 41, 59, 0.6);
+      padding: 10px;
+      border-radius: 6px;
+      border-left: 3px solid var(--chrono-cyan);
+    }
+    .instruction-card strong {
+      color: #F8FAFC;
+      display: block;
+      margin-bottom: 4px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284C7, #00F0FF);
+      color: #030712;
+      border: none;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      padding: 14px 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+      width: 100%;
+    }
+    .btn-primary:hover {
+      box-shadow: 0 0 30px rgba(0, 240, 255, 0.7);
+      transform: translateY(-1px);
+    }
+    .banner-notify {
+      position: absolute;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--solar-gold);
+      color: #FFF;
+      padding: 8px 24px;
+      border-radius: 30px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      font-size: 13px;
+      box-shadow: 0 0 15px rgba(255, 184, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s, transform 0.3s;
+      z-index: 20;
+    }
+    .banner-notify.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(5px);
+    }
+    .hidden {
+      display: none !important;
+    }
+    @media (max-width: 640px) {
+      .panel-value { font-size: 18px; }
+      .instructions-grid { grid-template-columns: 1fr; }
+      .btn { padding: 8px 12px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container">
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <!-- In-game Notification Banner -->
+  <div id="notifyBanner" class="banner-notify">SYSTEM READY</div>
+
+  <!-- HUD Overlay -->
+  <div class="hud-layer">
+    <!-- Top Row -->
+    <div class="hud-top">
+      <div class="panel">
+        <div class="panel-title">Time to Impact</div>
+        <div id="timerDisplay" class="panel-value timer-val">60.00s</div>
+      </div>
+
+      <div class="hud-center-top">
+        <div class="relay-status-bar">
+          <div id="relayABadge" class="relay-badge">RELAY [ALPHA]</div>
+          <div id="relayBBadge" class="relay-badge">RELAY [BETA]</div>
+          <div id="gateBadge" class="relay-badge gate-badge">WARP GATE [LOCKED]</div>
+        </div>
+        <div style="font-size: 11px; color: #94A3B8; text-shadow: 0 1px 2px #000;">
+          OBJECTIVE: <span id="objectiveText" style="color: var(--solar-gold); font-weight:700;">SECURE HYPER-CARGO</span>
+        </div>
+      </div>
+
+      <div class="panel" style="text-align: right;">
+        <div class="panel-title">Sector Multiplier</div>
+        <div class="panel-value" style="color: var(--solar-gold);">
+          <span id="scoreDisplay">0</span> <span style="font-size: 13px; color: #94A3B8;">PTS</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Row -->
+    <div class="hud-bottom">
+      <!-- Left Telemetry -->
+      <div class="panel interactive">
+        <div class="panel-title">Chrono-Ghosts (Last 5 Runs)</div>
+        <div class="ghost-pills" id="ghostPillContainer">
+          <div class="ghost-dot"></div>
+          <div class="ghost-dot"></div>
+          <div class="ghost-dot"></div>
+          <div class="ghost-dot"></div>
+          <div class="ghost-dot"></div>
+        </div>
+        <div style="font-size: 11px; margin-top: 6px; color: #94A3B8;">
+          LOOP: <strong id="loopDisplay" style="color: #FFF;">#1</strong> | SHARDS: <strong id="shardDisplay" style="color: var(--chrono-cyan);">0</strong>
+        </div>
+      </div>
+
+      <!-- Overdrive Gauge -->
+      <div class="panel overdrive-container">
+        <div class="panel-title">Graze / Overdrive (+15% SPD)</div>
+        <div class="bar-bg">
+          <div id="overdriveBar" class="bar-fill"></div>
+        </div>
+        <div style="font-size: 10px; color: #94A3B8; margin-top: 3px; display:flex; justify-content:space-between;">
+          <span>NEAR-MISS x<span id="grazeMult">1.0</span></span>
+          <span id="overdriveStatus">NORMAL</span>
+        </div>
+      </div>
+
+      <!-- Action Controls -->
+      <div class="controls-panel interactive">
+        <button id="dashBtn" class="btn btn-dash" title="Space / Right Click / Shift">
+          <span>PHASE DASH</span>
+          <span id="dashCooldownText" style="font-size: 10px; opacity: 0.8;">[RDY]</span>
+        </button>
+        <button id="resetBtn" class="btn" title="Reset Current Loop (R)">RESET</button>
+        <button id="audioBtn" class="btn" title="Toggle Synthesizer">AUDIO: ON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Briefing Modal -->
+  <div id="authModal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-title">CHRONO-ORBIT</div>
+      <div class="modal-subtitle">60 SECONDS TO HYPER-NOVA IMPACT</div>
+      <div class="modal-text">
+        Welcome, Pilot. This galactic sector collapses in <strong>60.00 seconds</strong>. Each flight creates an echo of your vessel. When you loop, your <strong>Chrono-Ghosts replay your exact previous runs</strong> to help you solve orbital multi-relays, unlock Warp Gates, and deliver high-value VIP Hyper-Cargo.
+      </div>
+      <div class="instructions-grid">
+        <div class="instruction-card">
+          <strong>ORBITAL TETHER</strong>
+          Tap & Hold (or Left-Click / Space) near any planet to tether and slingshot.
+        </div>
+        <div class="instruction-card">
+          <strong>CO-OP WITH PAST SELVES</strong>
+          Fly over Relay A in this loop. In the next loop, your Ghost holds Relay A while you trip Relay B!
+        </div>
+        <div class="instruction-card">
+          <strong>PHASE-DASH (INVULNERABLE)</strong>
+          Press Left-Shift, Right-Click, or tap Dash to phase through defense lasers.
+        </div>
+        <div class="instruction-card">
+          <strong>HYPER-CARGO EXTRACTION</strong>
+          Pick up the Cargo pod and slingshot into the unlocked Warp Gate.
+        </div>
+      </div>
+      <button id="startRunBtn" class="btn-primary">ENGAGE FLIGHT SEQUENCE</button>
+    </div>
+  </div>
+
+  <!-- Victory / Loop Debrief Modal -->
+  <div id="debriefModal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div id="debriefTitle" class="modal-title">DELIVERY CONFIRMED</div>
+      <div id="debriefSubtitle" class="modal-subtitle">WARP GATE EXTRACTION COMPLETE</div>
+      <div class="modal-text" id="debriefBody">
+        Sector telemetry secured. Past echoes synchronized with galactic central relay.
+      </div>
+      <button id="nextLoopBtn" class="btn-primary">NEXT EXPEDITION</button>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       CHRONO-ORBIT: PROCEDURAL WEB AUDIO SYNTHESIZER
+       Zero external audio files; pure dynamic synthesis via Web Audio API.
+       ========================================================================== */
+    class ChronoAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.isMuted = false;
+        this.tetherOsc = null;
+        this.tetherGain = null;
+        this.panicOsc = null;
+        this.panicGain = null;
+        this.panicTimer = null;
+      }
+
+      init() {
+        if (this.ctx) return;
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioContextClass();
+      }
+
+      resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.isMuted = !this.isMuted;
+        if (this.tetherGain) this.tetherGain.gain.value = 0;
+        return !this.isMuted;
+      }
+
+      playTetherLock() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(440, now + 0.12);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+
+      updateTetherHum(active, angularVel = 0) {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (!this.tetherOsc) {
+          this.tetherOsc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 400;
+          this.tetherGain = this.ctx.createGain();
+          this.tetherGain.gain.setValueAtTime(0, now);
+          this.tetherOsc.type = 'sawtooth';
+          this.tetherOsc.frequency.setValueAtTime(110, now);
+          this.tetherOsc.connect(filter);
+          filter.connect(this.tetherGain);
+          this.tetherGain.connect(this.ctx.destination);
+          this.tetherOsc.start(now);
+        }
+        if (active) {
+          const targetFreq = Math.min(320, Math.max(90, 110 + Math.abs(angularVel) * 50));
+          this.tetherOsc.frequency.setTargetAtTime(targetFreq, now, 0.05);
+          this.tetherGain.gain.setTargetAtTime(0.08, now, 0.05);
+        } else {
+          this.tetherGain.gain.setTargetAtTime(0.0, now, 0.05);
+        }
+      }
+
+      playGraze() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.06;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1200, now);
+        filter.Q.setValueAtTime(3.0, now);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      playDash() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(720, now + 0.25);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      }
+
+      playRelayTrip() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+          gain.gain.setValueAtTime(0.18, now + idx * 0.07);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.2);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.07);
+          osc.stop(now + idx * 0.07 + 0.21);
+        });
+      }
+
+      playDeliverySuccess() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        // Major 9th arpeggio: C5, E5, G5, B5, D6
+        const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.08);
+          gain.gain.setValueAtTime(0.2, now + i * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.45);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.08);
+          osc.stop(now + i * 0.08 + 0.46);
+        });
+      }
+
+      playExplosion() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.4;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(600, now);
+        filter.frequency.exponentialRampToValueAtTime(80, now + 0.38);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+
+      triggerPanicBeat() {
+        if (this.isMuted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(65, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.12);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      }
+    }
+
+    /* ==========================================================================
+       PHYSICS & MATHEMATICAL MODELS (RK4 Orbit, Newtonian Gravity, Hermite Spline)
+       ========================================================================== */
+    const G = 1800; // Scaled Gravitational Constant
+    const EPSILON_SQ = 600; // Softening factor to prevent infinite singularity acceleration
+
+    function getGravitationalAcceleration(x, y, celestialBodies) {
+      let ax = 0;
+      let ay = 0;
+      for (let i = 0; i < celestialBodies.length; i++) {
+        const body = celestialBodies[i];
+        const dx = body.x - x;
+        const dy = body.y - y;
+        const distSq = dx * dx + dy * dy + EPSILON_SQ;
+        const dist = Math.sqrt(distSq);
+        const force = (G * body.mass) / distSq;
+        ax += force * (dx / dist);
+        ay += force * (dy / dist);
+      }
+      return { ax, ay };
+    }
+
+    // 4th-Order Runge-Kutta Integrator for trajectory projections
+    function computeRK4Projection(startX, startY, startVx, startVy, celestialBodies, steps = 60, dt = 0.035) {
+      const trajectory = [];
+      let x = startX;
+      let y = startY;
+      let vx = startVx;
+      let vy = startVy;
+
+      for (let i = 0; i < steps; i++) {
+        trajectory.push({ x, y });
+        const a1 = getGravitationalAcceleration(x, y, celestialBodies);
+        const x2 = x + 0.5 * vx * dt;
+        const y2 = y + 0.5 * vy * dt;
+        const vx2 = vx + 0.5 * a1.ax * dt;
+        const vy2 = vy + 0.5 * a1.ay * dt;
+
+        const a2 = getGravitationalAcceleration(x2, y2, celestialBodies);
+        const x3 = x + 0.5 * vx2 * dt;
+        const y3 = y + 0.5 * vy2 * dt;
+        const vx3 = vx + 0.5 * a2.ax * dt;
+        const vy3 = vy + 0.5 * a2.ay * dt;
+
+        const a3 = getGravitationalAcceleration(x3, y3, celestialBodies);
+        const x4 = x + vx3 * dt;
+        const y4 = y + vy3 * dt;
+        const vx4 = vx + a3.ax * dt;
+        const vy4 = vy + a3.ay * dt;
+
+        const a4 = getGravitationalAcceleration(x4, y4, celestialBodies);
+        x += (dt / 6) * (vx + 2 * vx2 + 2 * vx3 + vx4);
+        y += (dt / 6) * (vy + 2 * vy2 + 2 * vy3 + vy4);
+        vx += (dt / 6) * (a1.ax + 2 * a2.ax + 2 * a3.ax + a4.ax);
+        vy += (dt / 6) * (a1.ay + 2 * a2.ay + 2 * a3.ay + a4.ay);
+      }
+      return trajectory;
+    }
+
+    // Cubic Hermite Interpolation for smooth Chrono-Ghost reconstruction
+    function interpolateHermite(p0, p1, m0, m1, t) {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const h00 = 2 * t3 - 3 * t2 + 1;
+      const h10 = t3 - 2 * t2 + t;
+      const h01 = -2 * t3 + 3 * t2;
+      const h11 = t3 - t2;
+      return h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
+    }
+
+    /* ==========================================================================
+       GAME STATE, LEVEL ENVIRONMENT & ENTITIES
+       ========================================================================== */
+    class ChronoOrbitGame {
+      constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.audio = new ChronoAudioEngine();
+
+        // Dimensions & Camera
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.camera = { x: 0, y: 0, zoom: 1, targetZoom: 1 };
+        this.shake = 0;
+        this.freezeFrame = 0;
+
+        // Time & Loop Engine
+        this.state = 'AUTH_GATE'; // AUTH_GATE, RUN_ACTIVE, LOOP_RESET, SECTOR_COMPLETE
+        this.loopTimer = 60.00;
+        this.lastTime = performance.now();
+        this.loopCount = 1;
+        this.starShards = 0;
+        this.score = 0;
+        this.grazeMultiplier = 1.0;
+        this.overdriveGauge = 0; // 0 to 100
+        this.lastPanicBeatTime = 0;
+
+        // Asynchronous Ghost Storage
+        this.activeRecording = [];
+        this.ghosts = []; // Retains up to 5 runs
+        this.ghostColors = ['#00F0FF', '#FFB800', '#A855F7', '#10B981', '#EC4899'];
+
+        // Celestial Bodies (Planetary Gravity Wells)
+        this.planets = [
+          {
+            id: 'planet_alpha',
+            name: 'Alpha Prime',
+            x: -280,
+            y: -150,
+            radius: 54,
+            mass: 140,
+            color: '#0284C7',
+            ringColor: 'rgba(2, 132, 199, 0.25)',
+            glow: '#38BDF8'
+          },
+          {
+            id: 'planet_beta',
+            name: 'Beta Centauri',
+            x: 290,
+            y: 160,
+            radius: 68,
+            mass: 220,
+            color: '#D97706',
+            ringColor: 'rgba(217, 119, 6, 0.25)',
+            glow: '#FBBF24'
+          },
+          {
+            id: 'singularity_gamma',
+            name: 'Void Maw',
+            x: 10,
+            y: -360,
+            radius: 40,
+            mass: 300,
+            color: '#581C87',
+            ringColor: 'rgba(139, 92, 246, 0.35)',
+            glow: '#A855F7'
+          }
+        ];
+
+        // Temporal Pressure Relays (Multi-Switch Drop-Locks)
+        this.relays = [
+          {
+            id: 'relay_alpha',
+            name: 'Alpha',
+            x: -280,
+            y: -260,
+            radius: 28,
+            active: false,
+            holdDuration: 0,
+            color: '#38BDF8'
+          },
+          {
+            id: 'relay_beta',
+            name: 'Beta',
+            x: 290,
+            y: 300,
+            radius: 28,
+            active: false,
+            holdDuration: 0,
+            color: '#FBBF24'
+          }
+        ];
+
+        // Delivery Gate & Cargo
+        this.gate = {
+          x: 0,
+          y: 380,
+          radius: 46,
+          unlocked: false,
+          angle: 0
+        };
+
+        this.cargo = {
+          x: 20,
+          y: -180,
+          radius: 16,
+          isPickedUp: false,
+          glow: '#FFB800'
+        };
+
+        // Hazards: Satellites with rotating sweep lasers & homing mines
+        this.satellites = [
+          {
+            bodyId: 'planet_beta',
+            orbitRadius: 135,
+            angle: 0,
+            speed: 0.6,
+            laserLength: 170,
+            laserAngle: 0,
+            laserSweepSpeed: 1.2
+          },
+          {
+            bodyId: 'planet_alpha',
+            orbitRadius: 110,
+            angle: Math.PI,
+            speed: -0.7,
+            laserLength: 140,
+            laserAngle: Math.PI,
+            laserSweepSpeed: -1.0
+          }
+        ];
+
+        this.mines = [
+          { x: -140, y: 120, vx: 0, vy: 0, radius: 12, awakened: false },
+          { x: 160, y: -80, vx: 0, vy: 0, radius: 12, awakened: false }
+        ];
+
+        // Particle FX
+        this.particles = [];
+
+        // Starfield background points
+        this.starfield = [];
+        for (let i = 0; i < 180; i++) {
+          this.starfield.push({
+            x: (Math.random() - 0.5) * 3000,
+            y: (Math.random() - 0.5) * 3000,
+            size: Math.random() * 2 + 0.6,
+            alpha: Math.random() * 0.7 + 0.3,
+            layer: Math.random() * 0.5 + 0.2
+          });
+        }
+
+        // Player Entity
+        this.player = {
+          x: -420,
+          y: 0,
+          vx: 0,
+          vy: -110,
+          radius: 9,
+          angle: -Math.PI / 2,
+          tetherActive: false,
+          tetherTarget: null,
+          dashCooldown: 0,
+          dashInvulnTimer: 0,
+          isAlive: true
+        };
+
+        // Input tracking
+        this.input = {
+          isTetherHeld: false,
+          touchId: null
+        };
+
+        this.setupEventListeners();
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+      }
+
+      resize() {
+        this.dpr = window.devicePixelRatio || 1;
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = this.width * this.dpr;
+        this.canvas.height = this.height * this.dpr;
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      }
+
+      setupEventListeners() {
+        // Mouse / Touch Controls for Tethering
+        window.addEventListener('mousedown', (e) => {
+          if (e.target.closest('.interactive')) return;
+          if (e.button === 0) {
+            this.engageTether();
+          } else if (e.button === 2) {
+            this.triggerPhaseDash();
+          }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+          if (e.button === 0) this.releaseTether();
+        });
+
+        window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        window.addEventListener('touchstart', (e) => {
+          if (e.target.closest('.interactive')) return;
+          this.audio.init();
+          this.audio.resume();
+          this.engageTether();
+        }, { passive: false });
+
+        window.addEventListener('touchend', (e) => {
+          if (e.target.closest('.interactive')) return;
+          this.releaseTether();
+        });
+
+        window.addEventListener('touchcancel', () => {
+          this.releaseTether();
+        });
+
+        window.addEventListener('blur', () => {
+          this.releaseTether();
+        });
+
+        // Keyboard Shortcuts
+        window.addEventListener('keydown', (e) => {
+          if (e.code === 'Space') {
+            e.preventDefault();
+            this.engageTether();
+          } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyD') {
+            this.triggerPhaseDash();
+          } else if (e.code === 'KeyR') {
+            this.resetLoop('MANUAL REWIND');
+          } else if (e.code === 'KeyM') {
+            this.toggleAudio();
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          if (e.code === 'Space') {
+            this.releaseTether();
+          }
+        });
+
+        // UI Buttons
+        document.getElementById('startRunBtn').addEventListener('click', () => {
+          this.audio.init();
+          this.audio.resume();
+          document.getElementById('authModal').classList.add('hidden');
+          this.startRun();
+        });
+
+        document.getElementById('nextLoopBtn').addEventListener('click', () => {
+          document.getElementById('debriefModal').classList.add('hidden');
+          this.startRun();
+        });
+
+        document.getElementById('dashBtn').addEventListener('click', () => {
+          this.triggerPhaseDash();
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+          this.resetLoop('PILOT INITIATED LOOP RESET');
+        });
+
+        document.getElementById('audioBtn').addEventListener('click', () => {
+          this.toggleAudio();
+        });
+      }
+
+      toggleAudio() {
+        this.audio.init();
+        const active = this.audio.toggleMute();
+        document.getElementById('audioBtn').textContent = active ? 'AUDIO: ON' : 'AUDIO: MUTED';
+      }
+
+      showNotification(msg, duration = 2200) {
+        const banner = document.getElementById('notifyBanner');
+        banner.textContent = msg;
+        banner.classList.add('show');
+        clearTimeout(this._notifyTimer);
+        this._notifyTimer = setTimeout(() => {
+          banner.classList.remove('show');
+        }, duration);
+      }
+
+      startRun() {
+        this.state = 'RUN_ACTIVE';
+        this.loopTimer = 60.00;
+        this.activeRecording = [];
+        this.player.x = -430;
+        this.player.y = 10;
+        this.player.vx = 0;
+        this.player.vy = -125;
+        this.player.tetherActive = false;
+        this.player.tetherTarget = null;
+        this.player.dashCooldown = 0;
+        this.player.dashInvulnTimer = 0;
+        this.player.isAlive = true;
+
+        this.cargo.isPickedUp = false;
+        this.cargo.x = 20;
+        this.cargo.y = -180;
+
+        this.relays.forEach(r => { r.active = false; r.holdDuration = 0; });
+        this.gate.unlocked = false;
+        this.updateHUD();
+        this.showNotification(`LOOP #${this.loopCount} INSERTION: 60 SECONDS REMAIN`);
+      }
+
+      engageTether() {
+        if (this.state !== 'RUN_ACTIVE' || !this.player.isAlive) return;
+        this.input.isTetherHeld = true;
+
+        // Find nearest celestial body within tether range (max 380px)
+        let closest = null;
+        let minDist = 380;
+        for (const body of this.planets) {
+          const dist = Math.hypot(body.x - this.player.x, body.y - this.player.y);
+          if (dist < minDist) {
+            minDist = dist;
+            closest = body;
+          }
+        }
+
+        if (closest) {
+          this.player.tetherActive = true;
+          this.player.tetherTarget = closest;
+          this.audio.playTetherLock();
+          this.createSparks(this.player.x, this.player.y, '#00F0FF', 10);
+
+          // Wake up nearby mines
+          for (const m of this.mines) {
+            if (Math.hypot(m.x - this.player.x, m.y - this.player.y) < 360) {
+              m.awakened = true;
+            }
+          }
+        }
+      }
+
+      releaseTether() {
+        this.input.isTetherHeld = false;
+        if (this.player.tetherActive) {
+          this.player.tetherActive = false;
+          this.player.tetherTarget = null;
+          this.audio.updateTetherHum(false);
+          this.createSparks(this.player.x, this.player.y, '#FFB800', 8);
+        }
+      }
+
+      triggerPhaseDash() {
+        if (this.state !== 'RUN_ACTIVE' || !this.player.isAlive) return;
+        if (this.player.dashCooldown > 0) return;
+
+        const currentSpeed = Math.hypot(this.player.vx, this.player.vy);
+        let dirX = this.player.vx;
+        let dirY = this.player.vy;
+        if (currentSpeed < 1) {
+          dirX = Math.cos(this.player.angle);
+          dirY = Math.sin(this.player.angle);
+        } else {
+          dirX /= currentSpeed;
+          dirY /= currentSpeed;
+        }
+
+        const dashImpulse = 260;
+        this.player.vx += dirX * dashImpulse;
+        this.player.vy += dirY * dashImpulse;
+        this.player.dashCooldown = 2.2;
+        this.player.dashInvulnTimer = 0.35;
+        this.audio.playDash();
+        this.createShockwave(this.player.x, this.player.y, '#00F0FF');
+      }
+
+      createSparks(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = Math.random() * 80 + 20;
+          this.particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color,
+            life: 0.3 + Math.random() * 0.25,
+            maxLife: 0.5,
+            size: Math.random() * 3 + 1
+          });
+        }
+      }
+
+      createShockwave(x, y, color) {
+        this.particles.push({
+          x, y,
+          radius: 10,
+          maxRadius: 75,
+          color,
+          life: 0.4,
+          maxLife: 0.4,
+          isWave: true
+        });
+      }
+
+      resetLoop(reason = 'CHRONO COLLAPSE') {
+        if (this.state !== 'RUN_ACTIVE') return;
+        this.state = 'LOOP_RESET';
+        this.audio.updateTetherHum(false);
+        this.showNotification(`[${reason}] — RECONSTRUCTING ECHOES...`, 2000);
+
+        // Buffer recording to Chrono-Ghost cache (retain up to 5 runs)
+        if (this.activeRecording.length > 20) {
+          this.ghosts.unshift([...this.activeRecording]);
+          if (this.ghosts.length > 5) {
+            this.ghosts.pop();
+          }
+        }
+
+        this.loopCount++;
+        setTimeout(() => {
+          this.startRun();
+        }, 1200);
+      }
+
+      onPlayerImpact(cause = 'COLLISION') {
+        if (!this.player.isAlive) return;
+        this.player.isAlive = false;
+        this.audio.playExplosion();
+        this.freezeFrame = 0.08;
+        this.shake = 16;
+        this.createSparks(this.player.x, this.player.y, '#EF4444', 35);
+        this.createShockwave(this.player.x, this.player.y, '#EF4444');
+        this.resetLoop(`HULL RUPTURE: ${cause}`);
+      }
+
+      onCargoDelivered() {
+        this.audio.playDeliverySuccess();
+        this.score += 1000 * Math.round(this.grazeMultiplier);
+        this.starShards += 15;
+        this.freezeFrame = 0.12;
+        this.shake = 18;
+        this.createShockwave(this.gate.x, this.gate.y, '#A855F7');
+        this.createSparks(this.gate.x, this.gate.y, '#FFB800', 40);
+        this.createSparks(this.gate.x, this.gate.y, '#00F0FF', 40);
+
+        // Buffer winning ghost
+        if (this.activeRecording.length > 10) {
+          this.ghosts.unshift([...this.activeRecording]);
+          if (this.ghosts.length > 5) this.ghosts.pop();
+        }
+
+        this.state = 'SECTOR_COMPLETE';
+        const debrief = document.getElementById('debriefModal');
+        document.getElementById('debriefBody').innerHTML = `
+          <strong>VIP HYPER-CARGO SECURED!</strong><br/><br/>
+          Final Sector Score: <span style="color:#FFB800; font-weight:800;">${this.score}</span> PTS<br/>
+          Star Shards Harvested: <span style="color:#00F0FF; font-weight:800;">+15</span><br/>
+          Time Remaining in Sector: <span style="color:#C4B5FD; font-weight:800;">${this.loopTimer.toFixed(2)}s</span><br/>
+          Active Chrono-Ghost Co-Op Echoes: <strong>${this.ghosts.length}</strong>
+        `;
+        debrief.classList.remove('hidden');
+      }
+
+      /* ==========================================================================
+         UPDATE SIMULATION STEP (Euler / Damped Springs / Ghost Interpolation)
+         ========================================================================== */
+      update(dt) {
+        // Hit-stop freeze frame processing
+        if (this.freezeFrame > 0) {
+          this.freezeFrame -= dt;
+          return;
+        }
+
+        if (this.shake > 0) {
+          this.shake = Math.max(0, this.shake - dt * 25);
+        }
+
+        // Update Background Starfield Drift
+        for (const star of this.starfield) {
+          star.x -= this.player.vx * dt * 0.04 * star.layer;
+          star.y -= this.player.vy * dt * 0.04 * star.layer;
+          if (star.x < -1500) star.x += 3000;
+          if (star.x > 1500) star.x -= 3000;
+          if (star.y < -1500) star.y += 3000;
+          if (star.y > 1500) star.y -= 3000;
+        }
+
+        if (this.state !== 'RUN_ACTIVE') {
+          this.updateParticles(dt);
+          return;
+        }
+
+        // Countdown 60.00s Timer
+        this.loopTimer -= dt;
+        if (this.loopTimer <= 0) {
+          this.loopTimer = 0;
+          this.onPlayerImpact('HYPER-NOVA EXPIRATION');
+          return;
+        }
+
+        // Panic Audio Pulse for T <= 15s
+        if (this.loopTimer <= 15.0) {
+          const bpm = this.loopTimer <= 8 ? 180 : 130;
+          const interval = 60 / bpm;
+          const nowSec = performance.now() / 1000;
+          if (nowSec - this.lastPanicBeatTime >= interval) {
+            this.lastPanicBeatTime = nowSec;
+            this.audio.triggerPanicBeat();
+          }
+        }
+
+        // Phase Dash Cooldown & Invulnerability
+        if (this.player.dashCooldown > 0) {
+          this.player.dashCooldown = Math.max(0, this.player.dashCooldown - dt);
+        }
+        if (this.player.dashInvulnTimer > 0) {
+          this.player.dashInvulnTimer = Math.max(0, this.player.dashInvulnTimer - dt);
+        }
+
+        // Physics: Gravity pull from celestial bodies
+        const grav = getGravitationalAcceleration(this.player.x, this.player.y, this.planets);
+        this.player.vx += grav.ax * dt;
+        this.player.vy += grav.ay * dt;
+
+        // Physics: Magnetic Tether Spring-Damper & Tangential Assist
+        if (this.player.tetherActive && this.player.tetherTarget) {
+          const body = this.player.tetherTarget;
+          const dx = body.x - this.player.x;
+          const dy = body.y - this.player.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist > 420) {
+            // Break snap if pulled outside tolerance
+            this.releaseTether();
+          } else {
+            const nx = dx / (dist || 1);
+            const ny = dy / (dist || 1);
+
+            // Radial & Tangential velocity breakdown
+            const vRadial = this.player.vx * nx + this.player.vy * ny;
+            const tx = -ny;
+            const ty = nx;
+            const vTangential = this.player.vx * tx + this.player.vy * ty;
+
+            // Tether spring-cable stiffness k=18, damping c=1.5
+            const restLength = body.radius + 60;
+            const springForce = (dist - restLength) * 16.0;
+            const dampForce = vRadial * 1.8;
+            const pull = springForce + dampForce;
+
+            this.player.vx += nx * pull * dt;
+            this.player.vy += ny * pull * dt;
+
+            // Micro-thrust assist along orbital tangent to tighten curve
+            const assist = 45.0;
+            this.player.vx += tx * Math.sign(vTangential) * assist * dt;
+            this.player.vy += ty * Math.sign(vTangential) * assist * dt;
+
+            const angularVel = vTangential / (dist || 1);
+            this.audio.updateTetherHum(true, angularVel);
+          }
+        } else {
+          this.audio.updateTetherHum(false);
+        }
+
+        // Overdrive Speed boost (+15% max speed when Overdrive is active)
+        let speedCap = 420;
+        if (this.overdriveGauge >= 100) {
+          speedCap *= 1.15;
+          this.overdriveGauge = Math.max(0, this.overdriveGauge - dt * 25);
+        }
+
+        const currentSpeed = Math.hypot(this.player.vx, this.player.vy);
+        if (currentSpeed > speedCap) {
+          this.player.vx = (this.player.vx / currentSpeed) * speedCap;
+          this.player.vy = (this.player.vy / currentSpeed) * speedCap;
+        }
+
+        // Integrate live pod position
+        this.player.x += this.player.vx * dt;
+        this.player.y += this.player.vy * dt;
+        if (currentSpeed > 2) {
+          this.player.angle = Math.atan2(this.player.vy, this.player.vx);
+        }
+
+        // Record live Kinematics frame for Ghost playback
+        const simTime = 60.00 - this.loopTimer;
+        this.activeRecording.push({
+          t: simTime,
+          x: this.player.x,
+          y: this.player.y,
+          vx: this.player.vx,
+          vy: this.player.vy,
+          angle: this.player.angle,
+          tether: this.player.tetherActive ? 1 : 0,
+          tetherTargetId: this.player.tetherTarget ? this.player.tetherTarget.id : null,
+          dash: this.player.dashInvulnTimer > 0 ? 1 : 0
+        });
+
+        // Atmospheric Graze & Surface Collision Checks with Celestial Bodies
+        for (const body of this.planets) {
+          const dist = Math.hypot(body.x - this.player.x, body.y - this.player.y);
+          if (dist < body.radius + this.player.radius) {
+            this.onPlayerImpact(`CRASHED ONTO ${body.name.toUpperCase()}`);
+            return;
+          }
+          // Graze Zone: 1.0x to 1.35x body radius
+          if (dist < body.radius * 1.35) {
+            this.grazeMultiplier = Math.min(6.0, this.grazeMultiplier + dt * 0.85);
+            this.overdriveGauge = Math.min(100, this.overdriveGauge + dt * 35);
+            this.audio.playGraze();
+            this.createSparks(this.player.x, this.player.y, '#00F0FF', 1);
+          }
+        }
+
+        // Decay graze multiplier when safely outside hazards
+        this.grazeMultiplier = Math.max(1.0, this.grazeMultiplier - dt * 0.25);
+
+        // Solar Flare Radiation boundary restriction at T <= 15s
+        if (this.loopTimer <= 15.0) {
+          const safeRadius = 550 - (15.0 - this.loopTimer) * 12;
+          const distFromOrigin = Math.hypot(this.player.x, this.player.y);
+          if (distFromOrigin > safeRadius) {
+            this.onPlayerImpact('SOLAR FLARE RADIATION CORONA');
+            return;
+          }
+        }
+
+        // Satellites laser update & live/ghost collision
+        for (const sat of this.satellites) {
+          const parent = this.planets.find(p => p.id === sat.bodyId);
+          sat.angle += sat.speed * dt;
+          sat.x = parent.x + Math.cos(sat.angle) * sat.orbitRadius;
+          sat.y = parent.y + Math.sin(sat.angle) * sat.orbitRadius;
+          sat.laserAngle += sat.laserSweepSpeed * dt;
+
+          // Laser sweep endpoint
+          const lx2 = sat.x + Math.cos(sat.laserAngle) * sat.laserLength;
+          const ly2 = sat.y + Math.sin(sat.laserAngle) * sat.laserLength;
+
+          // Hazard check against player if not invulnerable
+          if (this.player.dashInvulnTimer <= 0) {
+            const distToBeam = this.pointToSegmentDistance(this.player.x, this.player.y, sat.x, sat.y, lx2, ly2);
+            if (distToBeam < this.player.radius + 3) {
+              this.onPlayerImpact('VAPORIZED BY DEFENSE SATELLITE BEAM');
+              return;
+            }
+          }
+        }
+
+        // Magnetic Homing Mines update
+        for (const mine of this.mines) {
+          if (mine.awakened) {
+            const dx = this.player.x - mine.x;
+            const dy = this.player.y - mine.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1) {
+              const mineAccel = 65;
+              mine.vx += (dx / dist) * mineAccel * dt;
+              mine.vy += (dy / dist) * mineAccel * dt;
+              mine.vx *= 0.98; // Drag
+              mine.vy *= 0.98;
+              mine.x += mine.vx * dt;
+              mine.y += mine.vy * dt;
+            }
+            if (dist < mine.radius + this.player.radius && this.player.dashInvulnTimer <= 0) {
+              this.onPlayerImpact('MINE DETONATION');
+              return;
+            }
+          }
+        }
+
+        // Multi-Switch Relays: Detect spatial triggers from BOTH live pod and Chrono-Ghosts
+        const liveAndGhostPositions = [{ x: this.player.x, y: this.player.y, isLive: true }];
+        for (let g = 0; g < this.ghosts.length; g++) {
+          const ghostPos = this.sampleGhostPosition(this.ghosts[g], simTime);
+          if (ghostPos) liveAndGhostPositions.push(ghostPos);
+        }
+
+        // Check each relay against all temporal entities
+        let activeRelayCount = 0;
+        for (const relay of this.relays) {
+          let occupied = false;
+          for (const pos of liveAndGhostPositions) {
+            if (Math.hypot(relay.x - pos.x, relay.y - pos.y) < relay.radius + 15) {
+              occupied = true;
+              break;
+            }
+          }
+          if (occupied) {
+            if (!relay.active) {
+              relay.active = true;
+              this.audio.playRelayTrip();
+              this.createSparks(relay.x, relay.y, relay.color, 15);
+            }
+            relay.holdDuration = Math.min(3.0, relay.holdDuration + dt * 2);
+          } else {
+            relay.holdDuration = Math.max(0, relay.holdDuration - dt * 0.8);
+            if (relay.holdDuration <= 0) relay.active = false;
+          }
+          if (relay.active) activeRelayCount++;
+        }
+
+        // Warp Delivery Gate unlocks if ALL relays are actively held
+        this.gate.unlocked = (activeRelayCount === this.relays.length);
+        this.gate.angle += dt * (this.gate.unlocked ? 3.5 : 0.8);
+
+        // VIP Hyper-Cargo Handling & Overdrive Magnetic Attraction
+        if (!this.cargo.isPickedUp) {
+          const cargoDist = Math.hypot(this.cargo.x - this.player.x, this.cargo.y - this.player.y);
+          // Overdrive enables magnetic attraction
+          if (this.overdriveGauge > 0 && cargoDist < 160) {
+            const pull = 140;
+            this.cargo.x += ((this.player.x - this.cargo.x) / cargoDist) * pull * dt;
+            this.cargo.y += ((this.player.y - this.cargo.y) / cargoDist) * pull * dt;
+          }
+          if (cargoDist < this.cargo.radius + this.player.radius + 12) {
+            this.cargo.isPickedUp = true;
+            this.audio.playRelayTrip();
+            this.showNotification('VIP HYPER-CARGO SECURED! PROCEED TO UNLOCKED WARP GATE');
+          }
+        } else {
+          // Cargo trails behind the live pod
+          const trailDist = 18;
+          const targetCargoX = this.player.x - Math.cos(this.player.angle) * trailDist;
+          const targetCargoY = this.player.y - Math.sin(this.player.angle) * trailDist;
+          this.cargo.x += (targetCargoX - this.cargo.x) * 14 * dt;
+          this.cargo.y += (targetCargoY - this.cargo.y) * 14 * dt;
+
+          // Check Warp Gate Delivery Arrival
+          if (this.gate.unlocked) {
+            const distToGate = Math.hypot(this.gate.x - this.player.x, this.gate.y - this.player.y);
+            if (distToGate < this.gate.radius + 10) {
+              this.onCargoDelivered();
+              return;
+            }
+          }
+        }
+
+        // Camera tracking and dynamic velocity-based zoom
+        const currentPodSpeed = Math.hypot(this.player.vx, this.player.vy);
+        this.camera.targetZoom = Math.max(0.72, 1.05 - (currentPodSpeed / 500) * 0.32);
+        this.camera.zoom += (this.camera.targetZoom - this.camera.zoom) * 4.0 * dt;
+        this.camera.x += (this.player.x - this.camera.x) * 5.0 * dt;
+        this.camera.y += (this.player.y - this.camera.y) * 5.0 * dt;
+
+        this.updateParticles(dt);
+        this.updateHUD();
+      }
+
+      // Sample and interpolate historical ghost states using Hermite spline
+      sampleGhostPosition(recording, t) {
+        if (!recording || recording.length === 0) return null;
+        if (t <= recording[0].t) return recording[0];
+        if (t >= recording[recording.length - 1].t) return null; // Run ended in this timestamp
+
+        let low = 0;
+        let high = recording.length - 1;
+        while (low <= high) {
+          const mid = (low + high) >> 1;
+          if (recording[mid].t < t) low = mid + 1;
+          else high = mid - 1;
+        }
+
+        const i1 = Math.max(1, Math.min(recording.length - 1, low));
+        const i0 = i1 - 1;
+        const p0 = recording[i0];
+        const p1 = recording[i1];
+        const span = p1.t - p0.t || 0.0001;
+        const factor = (t - p0.t) / span;
+
+        const x = interpolateHermite(p0.x, p1.x, p0.vx * span, p1.vx * span, factor);
+        const y = interpolateHermite(p0.y, p1.y, p0.vy * span, p1.vy * span, factor);
+        const angle = p0.angle + (p1.angle - p0.angle) * factor;
+
+        return {
+          x, y, angle,
+          tether: p0.tether,
+          tetherTargetId: p0.tetherTargetId,
+          dash: p0.dash
+        };
+      }
+
+      pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+        const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+        const projX = x1 + t * dx;
+        const projY = y1 + t * dy;
+        return Math.hypot(px - projX, py - projY);
+      }
+
+      updateParticles(dt) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            this.particles.splice(i, 1);
+            continue;
+          }
+          if (p.isWave) {
+            p.radius += (p.maxRadius - p.radius) * 12 * dt;
+          } else {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.96;
+            p.vy *= 0.96;
+          }
+        }
+      }
+
+      updateHUD() {
+        const timerEl = document.getElementById('timerDisplay');
+        timerEl.textContent = this.loopTimer.toFixed(2) + 's';
+        if (this.loopTimer <= 15.0) {
+          timerEl.classList.add('timer-panic');
+        } else {
+          timerEl.classList.remove('timer-panic');
+        }
+
+        document.getElementById('scoreDisplay').textContent = Math.floor(this.score).toLocaleString();
+        document.getElementById('grazeMult').textContent = this.grazeMultiplier.toFixed(1);
+        document.getElementById('overdriveBar').style.width = `${this.overdriveGauge}%`;
+        document.getElementById('overdriveStatus').textContent = this.overdriveGauge >= 100 ? 'OVERDRIVE ACTIVE' : 'NORMAL';
+
+        document.getElementById('loopDisplay').textContent = `#${this.loopCount}`;
+        document.getElementById('shardDisplay').textContent = this.starShards;
+
+        // Relays HUD indicators
+        const badgeA = document.getElementById('relayABadge');
+        const badgeB = document.getElementById('relayBBadge');
+        const gateBadge = document.getElementById('gateBadge');
+
+        badgeA.className = 'relay-badge' + (this.relays[0].active ? ' active' : '');
+        badgeB.className = 'relay-badge' + (this.relays[1].active ? ' active' : '');
+        gateBadge.className = 'relay-badge gate-badge' + (this.gate.unlocked ? ' unlocked' : '');
+        gateBadge.textContent = this.gate.unlocked ? 'WARP GATE [UNLOCKED]' : 'WARP GATE [LOCKED]';
+
+        const objText = document.getElementById('objectiveText');
+        if (!this.cargo.isPickedUp) {
+          objText.textContent = 'SECURE VIP HYPER-CARGO';
+          objText.style.color = 'var(--solar-gold)';
+        } else if (!this.gate.unlocked) {
+          objText.textContent = 'CO-OP LOCK: HOLD RELAYS A & B (USE GHOSTS)';
+          objText.style.color = 'var(--hazard-crimson)';
+        } else {
+          objText.textContent = 'DELIVER CARGO TO UNLOCKED WARP GATE!';
+          objText.style.color = 'var(--chrono-cyan)';
+        }
+
+        // Dash cooldown text
+        const dashBtn = document.getElementById('dashBtn');
+        const dashText = document.getElementById('dashCooldownText');
+        if (this.player.dashCooldown > 0) {
+          dashBtn.disabled = true;
+          dashText.textContent = `[${this.player.dashCooldown.toFixed(1)}s]`;
+        } else {
+          dashBtn.disabled = false;
+          dashText.textContent = '[RDY]';
+        }
+
+        // Ghost pill dots (up to 5)
+        const pills = document.getElementById('ghostPillContainer').children;
+        for (let i = 0; i < pills.length; i++) {
+          if (i < this.ghosts.length) {
+            pills[i].className = 'ghost-dot filled';
+            pills[i].style.background = this.ghostColors[i];
+            pills[i].style.boxShadow = `0 0 6px ${this.ghostColors[i]}`;
+          } else {
+            pills[i].className = 'ghost-dot';
+            pills[i].style.background = '#334155';
+            pills[i].style.boxShadow = 'none';
+          }
+        }
+      }
+
+      /* ==========================================================================
+         CANVAS 2D RENDERING ENGINE (Additive Blending, Splines, Parallax)
+         ========================================================================== */
+      draw() {
+        this.ctx.save();
+        this.ctx.clearRect(0, 0, this.width, this.height);
+
+        // Deep space void gradient
+        const bgGrad = this.ctx.createRadialGradient(
+          this.width / 2, this.height / 2, 80,
+          this.width / 2, this.height / 2, Math.max(this.width, this.height)
+        );
+        bgGrad.addColorStop(0, '#0a1026');
+        bgGrad.addColorStop(1, '#030712');
+        this.ctx.fillStyle = bgGrad;
+        this.ctx.fillRect(0, 0, this.width, this.height);
+
+        // Camera transform & screen shake
+        this.ctx.translate(this.width / 2, this.height / 2);
+        if (this.shake > 0) {
+          const sx = (Math.random() - 0.5) * this.shake;
+          const sy = (Math.random() - 0.5) * this.shake;
+          this.ctx.translate(sx, sy);
+        }
+        this.ctx.scale(this.camera.zoom, this.camera.zoom);
+        this.ctx.translate(-this.camera.x, -this.camera.y);
+
+        // 1. Draw Multi-Layer Parallax Starfield
+        for (const star of this.starfield) {
+          this.ctx.fillStyle = `rgba(255, 255, 255, ${star.alpha})`;
+          this.ctx.beginPath();
+          this.ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+          this.ctx.fill();
+        }
+
+        // 2. T-15s Solar Flare Hazard Corona
+        if (this.loopTimer <= 15.0) {
+          const safeRadius = 550 - (15.0 - this.loopTimer) * 12;
+          this.ctx.save();
+          this.ctx.beginPath();
+          this.ctx.arc(0, 0, safeRadius, 0, Math.PI * 2);
+          this.ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+          this.ctx.lineWidth = 4;
+          this.ctx.setLineDash([14, 10]);
+          this.ctx.stroke();
+
+          // Danger perimeter fill
+          this.ctx.beginPath();
+          this.ctx.arc(0, 0, 1600, 0, Math.PI * 2);
+          this.ctx.arc(0, 0, safeRadius, 0, Math.PI * 2, true);
+          this.ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
+          this.ctx.fill();
+          this.ctx.restore();
+        }
+
+        // 3. Draw Celestial Bodies (Planets & Gravity Wells)
+        for (const body of this.planets) {
+          this.drawCelestialBody(body);
+        }
+
+        // 4. Draw Multi-Switch Pressure Relays
+        for (const relay of this.relays) {
+          this.drawRelay(relay);
+        }
+
+        // 5. Draw Warp Delivery Gate
+        this.drawWarpGate(this.gate);
+
+        // 6. Draw Satellites & Sweeping Laser Beams
+        for (const sat of this.satellites) {
+          this.drawSatellite(sat);
+        }
+
+        // 7. Draw Homing Mines
+        for (const mine of this.mines) {
+          this.drawMine(mine);
+        }
+
+        // 8. Draw Chrono-Ghosts (Past Selves Playback)
+        const simTime = 60.00 - this.loopTimer;
+        for (let g = 0; g < this.ghosts.length; g++) {
+          const ghostRecording = this.ghosts[g];
+          const ghostColor = this.ghostColors[g];
+          this.drawGhostFlight(ghostRecording, simTime, ghostColor);
+        }
+
+        // 9. Draw RK4 Real-Time Forward Trajectory Projection
+        if (this.player.isAlive && this.state === 'RUN_ACTIVE') {
+          const path = computeRK4Projection(
+            this.player.x, this.player.y,
+            this.player.vx, this.player.vy,
+            this.planets, 60, 0.035
+          );
+          this.drawTrajectory(path);
+        }
+
+        // 10. Draw Active Magnetic Tether Beam
+        if (this.player.tetherActive && this.player.tetherTarget) {
+          this.drawTether(this.player, this.player.tetherTarget);
+        }
+
+        // 11. Draw VIP Hyper-Cargo Pod
+        this.drawCargo(this.cargo);
+
+        // 12. Draw Live Player Pod
+        if (this.player.isAlive) {
+          this.drawPlayerPod(this.player);
+        }
+
+        // 13. Draw Additive Particle FX
+        this.drawParticles();
+
+        this.ctx.restore();
+      }
+
+      drawCelestialBody(body) {
+        this.ctx.save();
+        // Atmospheric Graze Perimeter Ring
+        this.ctx.beginPath();
+        this.ctx.arc(body.x, body.y, body.radius * 1.35, 0, Math.PI * 2);
+        this.ctx.strokeStyle = body.ringColor;
+        this.ctx.lineWidth = 1.5;
+        this.ctx.setLineDash([6, 6]);
+        this.ctx.stroke();
+        this.ctx.setLineDash([]);
+
+        // Planetary Atmosphere Glow
+        const glowGrad = this.ctx.createRadialGradient(
+          body.x, body.y, body.radius * 0.8,
+          body.x, body.y, body.radius * 1.4
+        );
+        glowGrad.addColorStop(0, body.glow);
+        glowGrad.addColorStop(1, 'transparent');
+        this.ctx.fillStyle = glowGrad;
+        this.ctx.beginPath();
+        this.ctx.arc(body.x, body.y, body.radius * 1.4, 0, Math.PI * 2);
+        this.ctx.fill();
+
+        // Planetary Surface
+        const planetGrad = this.ctx.createRadialGradient(
+          body.x - body.radius * 0.3, body.y - body.radius * 0.3, body.radius * 0.1,
+          body.x, body.y, body.radius
+        );
+        planetGrad.addColorStop(0, '#E0F2FE');
+        planetGrad.addColorStop(0.5, body.color);
+        planetGrad.addColorStop(1, '#030712');
+        this.ctx.fillStyle = planetGrad;
+        this.ctx.beginPath();
+        this.ctx.arc(body.x, body.y, body.radius, 0, Math.PI * 2);
+        this.ctx.fill();
+
+        // Center Core Rings
+        this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        this.ctx.lineWidth = 1.5;
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawRelay(relay) {
+        this.ctx.save();
+        const pulse = Math.sin(performance.now() * 0.006) * 3;
+        this.ctx.beginPath();
+        this.ctx.arc(relay.x, relay.y, relay.radius + pulse, 0, Math.PI * 2);
+        this.ctx.fillStyle = relay.active ? 'rgba(255, 184, 0, 0.25)' : 'rgba(30, 41, 59, 0.6)';
+        this.ctx.fill();
+
+        this.ctx.strokeStyle = relay.active ? '#FFB800' : relay.color;
+        this.ctx.lineWidth = relay.active ? 3 : 1.5;
+        this.ctx.stroke();
+
+        // Switch ID marker
+        this.ctx.fillStyle = '#FFF';
+        this.ctx.font = 'bold 11px sans-serif';
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText(relay.name, relay.x, relay.y);
+        this.ctx.restore();
+      }
+
+      drawWarpGate(gate) {
+        this.ctx.save();
+        this.ctx.translate(gate.x, gate.y);
+        this.ctx.rotate(gate.angle);
+
+        // Exterior Vortex Rings
+        this.ctx.beginPath();
+        this.ctx.arc(0, 0, gate.radius, 0, Math.PI * 2);
+        this.ctx.strokeStyle = gate.unlocked ? '#A855F7' : 'rgba(139, 92, 246, 0.4)';
+        this.ctx.lineWidth = gate.unlocked ? 5 : 2;
+        this.ctx.setLineDash([12, 8]);
+        this.ctx.stroke();
+
+        // Swirling Portal Core
+        const coreGrad = this.ctx.createRadialGradient(0, 0, 4, 0, 0, gate.radius);
+        if (gate.unlocked) {
+          coreGrad.addColorStop(0, '#FFFFFF');
+          coreGrad.addColorStop(0.5, '#A855F7');
+          coreGrad.addColorStop(1, 'rgba(88, 28, 135, 0.2)');
+        } else {
+          coreGrad.addColorStop(0, '#4C1D95');
+          coreGrad.addColorStop(1, 'rgba(3, 7, 18, 0.8)');
+        }
+        this.ctx.fillStyle = coreGrad;
+        this.ctx.beginPath();
+        this.ctx.arc(0, 0, gate.radius - 2, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.restore();
+      }
+
+      drawSatellite(sat) {
+        this.ctx.save();
+        // Satellite Unit
+        this.ctx.fillStyle = '#94A3B8';
+        this.ctx.beginPath();
+        this.ctx.arc(sat.x, sat.y, 6, 0, Math.PI * 2);
+        this.ctx.fill();
+
+        // Sweeping Laser Beam
+        const lx2 = sat.x + Math.cos(sat.laserAngle) * sat.laserLength;
+        const ly2 = sat.y + Math.sin(sat.laserAngle) * sat.laserLength;
+
+        this.ctx.beginPath();
+        this.ctx.moveTo(sat.x, sat.y);
+        this.ctx.lineTo(lx2, ly2);
+        this.ctx.strokeStyle = '#EF4444';
+        this.ctx.lineWidth = 2.5;
+        this.ctx.shadowColor = '#EF4444';
+        this.ctx.shadowBlur = 10;
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawMine(mine) {
+        this.ctx.save();
+        this.ctx.fillStyle = mine.awakened ? '#EF4444' : '#64748B';
+        this.ctx.beginPath();
+        this.ctx.arc(mine.x, mine.y, mine.radius, 0, Math.PI * 2);
+        this.ctx.fill();
+        this.ctx.strokeStyle = mine.awakened ? '#FCA5A5' : '#94A3B8';
+        this.ctx.lineWidth = 2;
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawGhostFlight(recording, simTime, color) {
+        if (!recording || recording.length === 0) return;
+
+        // 1. Draw ribbon trail of ghost path
+        this.ctx.save();
+        this.ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < recording.length; i += 2) {
+          const pt = recording[i];
+          if (pt.t > simTime) break;
+          if (!started) {
+            this.ctx.moveTo(pt.x, pt.y);
+            started = true;
+          } else {
+            this.ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        this.ctx.strokeStyle = color;
+        this.ctx.lineWidth = 1.6;
+        this.ctx.globalAlpha = 0.35;
+        this.ctx.stroke();
+
+        // 2. Draw current Ghost Pod
+        const current = this.sampleGhostPosition(recording, simTime);
+        if (current) {
+          this.ctx.save();
+          this.ctx.translate(current.x, current.y);
+          this.ctx.rotate(current.angle);
+
+          // Ethereal hull
+          this.ctx.beginPath();
+          this.ctx.moveTo(12, 0);
+          this.ctx.lineTo(-8, -7);
+          this.ctx.lineTo(-5, 0);
+          this.ctx.lineTo(-8, 7);
+          this.ctx.closePath();
+
+          this.ctx.fillStyle = color;
+          this.ctx.globalAlpha = 0.65;
+          this.ctx.shadowColor = color;
+          this.ctx.shadowBlur = 10;
+          this.ctx.fill();
+          this.ctx.restore();
+
+          // Ghost tether rendering if active
+          if (current.tether && current.tetherTargetId) {
+            const body = this.planets.find(p => p.id === current.tetherTargetId);
+            if (body) {
+              this.ctx.beginPath();
+              this.ctx.moveTo(current.x, current.y);
+              this.ctx.lineTo(body.x, body.y);
+              this.ctx.strokeStyle = color;
+              this.ctx.lineWidth = 1.2;
+              this.ctx.globalAlpha = 0.4;
+              this.ctx.stroke();
+            }
+          }
+        }
+        this.ctx.restore();
+      }
+
+      drawTrajectory(path) {
+        if (path.length < 2) return;
+        this.ctx.save();
+        this.ctx.beginPath();
+        this.ctx.moveTo(path[0].x, path[0].y);
+        for (let i = 1; i < path.length; i++) {
+          this.ctx.lineTo(path[i].x, path[i].y);
+        }
+        this.ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
+        this.ctx.lineWidth = 1.5;
+        this.ctx.setLineDash([4, 6]);
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawTether(player, body) {
+        this.ctx.save();
+        this.ctx.beginPath();
+        this.ctx.moveTo(player.x, player.y);
+        this.ctx.lineTo(body.x, body.y);
+        this.ctx.strokeStyle = '#00F0FF';
+        this.ctx.lineWidth = 2.5;
+        this.ctx.shadowColor = '#00F0FF';
+        this.ctx.shadowBlur = 12;
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawCargo(cargo) {
+        this.ctx.save();
+        this.ctx.translate(cargo.x, cargo.y);
+        this.ctx.fillStyle = '#FFB800';
+        this.ctx.shadowColor = '#FFB800';
+        this.ctx.shadowBlur = 12;
+
+        // Diamond cargo canister shape
+        this.ctx.beginPath();
+        this.ctx.moveTo(0, -cargo.radius);
+        this.ctx.lineTo(cargo.radius, 0);
+        this.ctx.lineTo(0, cargo.radius);
+        this.ctx.lineTo(-cargo.radius, 0);
+        this.ctx.closePath();
+        this.ctx.fill();
+
+        this.ctx.strokeStyle = '#FFF';
+        this.ctx.lineWidth = 1.5;
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawPlayerPod(player) {
+        this.ctx.save();
+        this.ctx.translate(player.x, player.y);
+        this.ctx.rotate(player.angle);
+
+        // Phase-Dash Invulnerability Shield Aura
+        if (player.dashInvulnTimer > 0) {
+          this.ctx.beginPath();
+          this.ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          this.ctx.fillStyle = 'rgba(0, 240, 255, 0.3)';
+          this.ctx.fill();
+          this.ctx.strokeStyle = '#00F0FF';
+          this.ctx.lineWidth = 2;
+          this.ctx.stroke();
+        }
+
+        // Thruster Particle Jet
+        const currentSpeed = Math.hypot(player.vx, player.vy);
+        if (currentSpeed > 20) {
+          this.ctx.beginPath();
+          this.ctx.moveTo(-7, -4);
+          this.ctx.lineTo(-18 - Math.random() * 8, 0);
+          this.ctx.lineTo(-7, 4);
+          this.ctx.fillStyle = '#FFB800';
+          this.ctx.fill();
+        }
+
+        // Sleek Courier Needle-Wing Vessel
+        this.ctx.beginPath();
+        this.ctx.moveTo(14, 0);
+        this.ctx.lineTo(-9, -8);
+        this.ctx.lineTo(-6, 0);
+        this.ctx.lineTo(-9, 8);
+        this.ctx.closePath();
+
+        this.ctx.fillStyle = '#F8FAFC';
+        this.ctx.shadowColor = '#00F0FF';
+        this.ctx.shadowBlur = 8;
+        this.ctx.fill();
+
+        this.ctx.strokeStyle = '#00F0FF';
+        this.ctx.lineWidth = 1.8;
+        this.ctx.stroke();
+        this.ctx.restore();
+      }
+
+      drawParticles() {
+        this.ctx.save();
+        this.ctx.globalCompositeOperation = 'lighter';
+        for (const p of this.particles) {
+          const alpha = p.life / p.maxLife;
+          if (p.isWave) {
+            this.ctx.beginPath();
+            this.ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            this.ctx.strokeStyle = p.color;
+            this.ctx.globalAlpha = alpha * 0.7;
+            this.ctx.lineWidth = 3;
+            this.ctx.stroke();
+          } else {
+            this.ctx.fillStyle = p.color;
+            this.ctx.globalAlpha = alpha;
+            this.ctx.beginPath();
+            this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            this.ctx.fill();
+          }
+        }
+        this.ctx.restore();
+      }
+
+      /* Main Game Loop */
+      run() {
+        const now = performance.now();
+        const dt = Math.min((now - this.lastTime) / 1000, 0.08); // Bound delta-time to avoid tunneling
+        this.lastTime = now;
+
+        this.update(dt);
+        this.draw();
+
+        requestAnimationFrame(() => this.run());
+      }
+    }
+
+    // Boot sequence when DOM is ready
+    window.addEventListener('DOMContentLoaded', () => {
+      window.chronoGame = new ChronoOrbitGame();
+      window.chronoGame.run();
+    });
+  </script>
+</body>
+</html>

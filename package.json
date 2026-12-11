@@ -1,0 +1,10 @@
+{
+  "name": "chrono-orbit",
+  "version": "1.0.0",
+  "description": "CHRONO-ORBIT: 60 Seconds to Impact",
+  "private": true,
+  "scripts": {
+    "sync:web": "node -e \"const fs=require('fs'); fs.mkdirSync('www',{recursive:true}); fs.copyFileSync('index.html','www/index.html');\"",
+    "cap:sync": "npm run sync:web && npx cap sync android"
+  }
+}
